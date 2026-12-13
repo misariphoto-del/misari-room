@@ -153,8 +153,8 @@ button{font:inherit}
   .msg.err{background:#33131A; color:#F5A9B8; border-color:#6C2838}
 }
 /* ── 사진 판독 */
-.photothumb{display:block; width:100%; max-height:240px; object-fit:contain; margin:9px 0;
-  border-radius:12px; border:1.5px solid var(--line); background:var(--paper2)}
+.photothumb{display:block; max-width:100%; max-height:260px; width:auto; margin:9px auto;
+  border-radius:12px; border:1.5px solid var(--line)}
 /* ── 사용법 */
 .step{display:flex; gap:10px; padding:9px 0; border-bottom:1px solid var(--line)}
 .step:last-child{border-bottom:0}
@@ -573,7 +573,7 @@ function photoResult(text){
   if(res.note) FORM.note=res.note;
   var bits=[esc(d.slice(5,7).replace(/^0/,"")+"/"+d.slice(8,10))];
   if(res.km!=null) bits.push(n2(res.km)+"km");
-  if(res.minutes!=null) bits.push(mi(res.minutes)+"분");
+  if(res.minutes!=null) bits.push(n1(res.minutes)+"분");
   if(res.note) bits.push(esc(res.note));
   PH.msg='<div class="msg ok"><b>사진에서 읽었습니다.</b><br>'+bits.join(" · ")+
     '<br>값을 확인하고 고칠 것이 있으면 아래 칸에서 고친 뒤 <b>[기록 올리기]</b>를 눌러 주세요.</div>';
