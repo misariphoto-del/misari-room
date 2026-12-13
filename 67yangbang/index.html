@@ -152,6 +152,9 @@ button{font:inherit}
   .msg.ok{background:#12301F; color:#9BE3BE; border-color:#1F5C3B}
   .msg.err{background:#33131A; color:#F5A9B8; border-color:#6C2838}
 }
+/* ── 사진 판독 */
+.photothumb{display:block; width:100%; max-height:240px; object-fit:contain; margin:9px 0;
+  border-radius:12px; border:1.5px solid var(--line); background:var(--paper2)}
 /* ── 사용법 */
 .step{display:flex; gap:10px; padding:9px 0; border-bottom:1px solid var(--line)}
 .step:last-child{border-bottom:0}
@@ -479,6 +482,104 @@ function viewRaces(){
 /* ── 기록 넣기 ── */
 var FORM={member:"", date:"", km:"", min:"", note:""};
 var PENDING_MSG="";
+var PH={busy:false, msg:"", thumb:""};
+function photoCard(){
+  var h='<div class="card">';
+  h+='<div class="sect" style="margin:0 0 6px"><h2 style="font-size:18px">📷 사진으로 한 번에</h2><span class="hint">자동 판독</span></div>';
+  h+='<div class="muted" style="line-height:1.65;margin-bottom:10px">가민·스트라바·애플워치·삼성헬스 화면이나 기록 사진을 고르면 날짜·거리·시간을 읽어 아래 칸에 채워 드립니다. 올리기 전에 값을 보고 고칠 수 있습니다.</div>';
+  h+='<input type="file" id="ph-input" accept="image/*" style="display:none">';
+  if(PH.busy) h+='<button class="btn ghost" disabled>사진에서 기록 읽는 중…</button>';
+  else h+='<button class="btn ghost" id="ph-pick">📷 사진 고르기 / 찍기</button>';
+  if(PH.thumb) h+='<img class="photothumb" src="'+PH.thumb+'" alt="고른 사진">';
+  h+=PH.msg;
+  return h+'</div>';
+}
+function pickPhoto(){ var el=$("#ph-input"); if(el) el.click(); }
+function onPhotoChosen(ev){
+  var f=ev.target.files && ev.target.files[0];
+  if(!f) return;
+  if(f.type && f.type.indexOf("image/")!==0){
+    PH.msg='<div class="msg err">사진 파일만 고를 수 있습니다.</div>'; render(); return;
+  }
+  if(f.size > 20*1024*1024){
+    PH.msg='<div class="msg err">사진이 너무 큽니다(20MB 초과). 다른 사진으로 해 보시거나 직접 적어 주세요.</div>'; render(); return;
+  }
+  PH.busy=true; PH.thumb="";
+  PH.msg='<div class="msg info">📷 사진에서 기록 읽는 중… (보통 2~4초)</div>';
+  render();
+  compressPhoto(f, function(b64, dataUrl){
+    if(!b64){
+      PH.busy=false;
+      PH.msg='<div class="msg err">사진을 열지 못했습니다. 다른 사진으로 해 보시거나 직접 적어 주세요.</div>';
+      render(); return;
+    }
+    PH.thumb=dataUrl;
+    render();
+    postPhoto(b64);
+  });
+}
+function compressPhoto(file, cb){
+  var reader=new FileReader();
+  reader.onerror=function(){ cb(null,null); };
+  reader.onload=function(){
+    var img=new Image();
+    img.onerror=function(){ cb(null,null); };
+    img.onload=function(){
+      var max=1200, w=img.width||1, h=img.height||1;
+      if(w>max || h>max){ var s=Math.min(max/w, max/h); w=Math.round(w*s); h=Math.round(h*s); }
+      var c=document.createElement("canvas"); c.width=w; c.height=h;
+      var g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,w,h); g.drawImage(img,0,0,w,h);
+      var q=0.82, data=c.toDataURL("image/jpeg", q);
+      while(data.length>400000 && q>0.42){ q-=0.1; data=c.toDataURL("image/jpeg", q); }
+      cb(data.split(",")[1], data);
+    };
+    img.src=reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+function postPhoto(b64){
+  var payload=JSON.stringify({action:"parse_photo", imageBase64:b64, mimeType:"image/jpeg"});
+  var x=new XMLHttpRequest();
+  x.open("POST", API, true); x.timeout=60000;
+  x.setRequestHeader("Content-Type","text/plain;charset=utf-8");
+  x.onload=function(){ photoResult(x.responseText); };
+  x.onerror=function(){ photoFail("연결이 끊겼습니다. 잠시 뒤 다시 해 보시거나 아래에 직접 적어 주세요."); };
+  x.ontimeout=x.onerror;
+  x.send(payload);
+}
+function photoFail(text){
+  PH.busy=false;
+  PH.msg='<div class="msg err">'+esc(text)+'</div>';
+  render();
+}
+function photoResult(text){
+  var res=null;
+  try{ res=JSON.parse(text); }catch(e){}
+  PH.busy=false;
+  if(!res){ photoFail("응답을 받지 못했습니다. 아래에 직접 적어 주세요."); return; }
+  if(!res.ok){
+    var code=res.code||"error";
+    if(code==="not_workout") photoFail("운동 기록 화면으로 보이지 않습니다. 러닝 앱 화면이나 기록 사진으로 다시 해 보시거나, 아래에 직접 적어 주세요.");
+    else if(code==="no_data") photoFail("사진에서 거리나 시간을 찾지 못했습니다. 아래에 직접 적어 주세요.");
+    else if(code==="rate") photoFail("지금 판독 요청이 많습니다. 1~2분 뒤 다시 해 보시거나 아래에 직접 적어 주세요.");
+    else if(code==="too_large") photoFail("사진이 너무 큽니다. 다른 사진으로 해 보시거나 아래에 직접 적어 주세요.");
+    else photoFail("자동 판독이 지금 되지 않습니다. 아래에 직접 적어 주시면 그대로 올라갑니다.");
+    return;
+  }
+  var d=res.date || FORM.date || todayStr();
+  FORM.date=d;
+  FORM.km = res.km!=null ? String(res.km) : "";
+  FORM.min = res.minutes!=null ? String(Math.round(res.minutes*10)/10) : "";
+  if(res.note) FORM.note=res.note;
+  var bits=[esc(d.slice(5,7).replace(/^0/,"")+"/"+d.slice(8,10))];
+  if(res.km!=null) bits.push(n2(res.km)+"km");
+  if(res.minutes!=null) bits.push(mi(res.minutes)+"분");
+  if(res.note) bits.push(esc(res.note));
+  PH.msg='<div class="msg ok"><b>사진에서 읽었습니다.</b><br>'+bits.join(" · ")+
+    '<br>값을 확인하고 고칠 것이 있으면 아래 칸에서 고친 뒤 <b>[기록 올리기]</b>를 눌러 주세요.</div>';
+  toast("사진에서 기록을 채웠습니다");
+  render();
+}
 function viewWrite(){
   if(!FORM.date) FORM.date=todayStr();
   if(!FORM.member && MY) FORM.member=MY;
@@ -487,8 +588,9 @@ function viewWrite(){
     var nm=MEMBERS[i][0];
     opts+='<option value="'+esc(nm)+'"'+(FORM.member===nm?" selected":"")+'>'+esc(nm)+(MEMBERS[i][1]?" ("+esc(MEMBERS[i][1])+")":"")+'</option>';
   }
-  var h='<div class="card">';
-  h+='<div class="sect" style="margin:0 0 10px"><h2 style="font-size:18px">오늘 달린 기록 남기기</h2></div>';
+  var h=photoCard();
+  h+='<div class="card">';
+  h+='<div class="sect" style="margin:0 0 10px"><h2 style="font-size:18px">직접 입력해서 남기기</h2></div>';
   h+='<div class="field"><label>이름</label><select id="f-member">'+opts+'</select></div>';
   h+='<div class="two"><div class="field"><label>날짜</label><input id="f-date" type="date" value="'+esc(FORM.date)+'"></div>'+
      '<div class="field"><label>거리(km)</label><input id="f-km" type="number" inputmode="decimal" step="0.01" min="0" max="200" placeholder="10.5" value="'+esc(FORM.km)+'"></div></div>';
@@ -553,7 +655,8 @@ function viewHelp(){
    '<div class="step"><div class="n">2</div><p><b>랭킹</b> — 기간별 거리·횟수 순위. 이름을 누르면 그 회원의 기록장으로 넘어갑니다.</p></div>'+
    '<div class="step"><div class="n">3</div><p><b>회원</b> — 전체 회원 목록에서 이름·지역으로 찾고, 개인 기록을 봅니다.</p></div>'+
    '<div class="step"><div class="n">4</div><p><b>기록 넣기</b> — 이름·날짜·거리만 넣으면 끝. 한 날짜에 한 번만 들어갑니다.</p></div>'+
-   '<div class="step"><div class="n">5</div><p>앱 설치도, 초대도 필요 없습니다. 이 주소를 밴드에 저장해 두고 누구나 열면 됩니다.</p></div>'+
+   '<div class="step"><div class="n">5</div><p><b>사진으로 넣기</b> — 가민·스트라바·애플워치·삼성헬스 화면을 찍어 올리면 날짜·거리·시간을 읽어 칸을 채워 줍니다. 값은 올리기 전에 확인·수정하세요.</p></div>'+
+   '<div class="step"><div class="n">6</div><p>앱 설치도, 초대도 필요 없습니다. 이 주소를 밴드에 저장해 두고 누구나 열면 됩니다.</p></div>'+
    '</div>'+
    '<div class="card"><div class="sect" style="margin:0 0 8px"><h2 style="font-size:16px">기록은 어디에 쌓이나요</h2></div>'+
    '<p class="muted" style="margin:0; line-height:1.75">이 페이지에 남긴 기록은 클럽 공용 장부(구글 스프레드시트)에 한 줄씩 쌓입니다. '+
@@ -582,7 +685,7 @@ document.addEventListener("click", function(ev){
   var t=ev.target, d={};
   while(t && t!==document.body){
     d=t.dataset||{};
-    if(d.tab||d.year||d.mem||d.back||d.rm||d.mine||d.month!==undefined) break;
+    if(d.tab||d.year||d.mem||d.back||d.rm||d.mine||d.month!==undefined||t.id==="f-send"||t.id==="ph-pick") break;
     t=t.parentNode;
   }
   if(!t || t===document.body) return;
@@ -594,6 +697,10 @@ document.addEventListener("click", function(ev){
   if(d.mem){ S.member=d.mem; S.tab="members"; render(); return; }
   if(d.back){ S.member=null; render(); return; }
   if(t.id==="f-send"){ sendRecord(); return; }
+  if(t.id==="ph-pick"){ pickPhoto(); return; }
+});
+document.addEventListener("change", function(ev){
+  if(ev.target.id==="ph-input") onPhotoChosen(ev);
 });
 document.addEventListener("input", function(ev){
   if(ev.target.id==="q"){ S.q=ev.target.value; var pos=ev.target.selectionStart; render();
