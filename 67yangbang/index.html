@@ -513,6 +513,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold)}
 #sheet .x{margin-left:auto; border:0; background:var(--paper2); color:var(--ink); width:30px; height:30px;
   border-radius:50%; font-size:16px; cursor:pointer}
 input[type=search]{-webkit-appearance:none; appearance:none}
+/* 내 기록 줄의 버튼은 좁은 화면에서도 한 줄로 — 글자가 쪼개지지 않게 */
+#mystrip .btn{flex:none; white-space:nowrap}
 /* 달력 칸 — 진한 금색·주황 바탕 위의 숫자는 어두운 글자로 또렷하게 */
 .day.l2 .d,.day.l2 .k,.day.l3 .d,.day.l3 .k{color:#2A1D00}
 @media (prefers-color-scheme: dark){
