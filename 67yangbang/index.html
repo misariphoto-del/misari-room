@@ -102,6 +102,12 @@ h1,h2,h3{font-family:"Jua","Pretendard",sans-serif; font-weight:400; margin:0; l
 #yearchips{margin:-2px 0 10px; padding:3px 0 2px}
 .chip.year{font-size:13.5px; padding:7px 13px; font-weight:800}
 .chip.year.on{background:var(--gold); border-color:var(--gold); color:#241B00; box-shadow:var(--shadow)}
+/* PC·태블릿처럼 넓은 화면(720px 이상)에서는 연도 칩을 가로 스크롤 대신 여러 줄로 접어
+   2026년·2027년까지 모든 연도가 잘리지 않고 한눈에 보이게 한다.
+   좁은 폰은 지금처럼 밀어 보는 가로 스크롤을 그대로 쓴다. */
+@media (min-width:720px){
+  .chips{flex-wrap:wrap; overflow-x:visible; row-gap:6px}
+}
 /* 일지 월 선택 — 가로 스크롤 대신 6열 × 2줄(1~6월 / 7~12월) 그리드.
    좁은 폰에서도 1~12월이 한 화면에 다 보이고, 옆으로 밀어 앱 화면이 넘어가지 않는다. */
 #log-months{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px;
