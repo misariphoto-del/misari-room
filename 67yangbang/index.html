@@ -1017,9 +1017,9 @@ function defaultMonth(y){
   return best || 12;
 }
 function yearSum(year){
-  var rows = yearRows(year), km = 0, cnt = 0, mc = 0, hc = 0;
-  rows.forEach(function(r){ km += r.year_km; cnt += r.year_cnt; mc += r.medal_count; hc += r.heart_count; });
-  return {km:km, cnt:cnt, members:rows.length, mc:mc, hc:hc};
+  var rows = yearRows(year), km = 0, cnt = 0, mc = 0, hc = 0, active = 0;
+  rows.forEach(function(r){ km += r.year_km; cnt += r.year_cnt; mc += r.medal_count; hc += r.heart_count; if(r.year_cnt > 0) active++; });
+  return {km:km, cnt:cnt, members:rows.length, active:active, mc:mc, hc:hc};
 }
 
 /* ══════ 4. 데이터 갱신 (구글 앱스 스크립트 웹앱 연동 — 그대로 유지) ══════ */
@@ -1080,7 +1080,7 @@ function paintHeader(){
   var all = (S.year === "all");
   var t = yearSum(S.year);
   var box = $("#bstats"); box.replaceChildren();
-  [[all ? "역대 누적" : "총 거리", fmtKm(t.km), "km"], ["회원", fmtInt(t.members), "명"],
+  [[all ? "역대 누적" : "총 거리", fmtKm(t.km), "km"], ["기록 회원", fmtInt(t.active), "명"],
    ["🎖️", fmtInt(t.mc), "개"], ["❤️", fmtInt(t.hc), "개"]].forEach(function(c){
     var s = el("div", "bstat");
     s.append(el("b", null, c[1]), el("span", null, c[0] + " " + c[2]));
@@ -1101,7 +1101,7 @@ function paintYears(){
     return b;
   };
   box.append(mk("전체 누적", "all"));
-  YEARS.forEach(function(y){ box.append(mk(y + "년", y)); });
+  YEARS.forEach(function(y){ if(y > THIS_YEAR) return; box.append(mk(y + "년", y)); });
 }
 function setYear(y){
   S.year = (y === "all") ? "all" : +y;
